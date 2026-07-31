@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Eğitim Portalı - Sesli Komut</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; }
+        #webcam { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+        #canvas3d { position: absolute; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+        #ui { position: absolute; top: 20px; left: 20px; z-index: 3; color: white; background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; }
+    </style>
+    <!-- Three.js 3D Kütüphanesi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <video id="webcam" autoplay playsinline></video>
+    <div id="canvas3d"></div>
+
+    <div id="ui">
+        <h3>🎙️ Sesli 3D Eğitim Modülü</h3>
+        <p id="status">Komut bekleniyor... ("Küp", "Prizma", "Döndür", "Dur", "Kırmızı", "Büyü")</p>
+    </div>
+
+    <script>
+        // 1. KAMERA BAŞLATMA
+        const video = document.getElementById('webcam');
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => video.srcObject = stream)
+            .catch(err => console.error("Kamera hatası:", err));
+
+        // 2. THREE.JS 3D SAHNE KURULUMU
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true }); // Arka plan transparan
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas3d').appendChild(renderer.domElement);
+
+        // Işıklandırma
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(1, 1, 2).normalize();
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x404040));
+
+        // 3D Obje Oluşturma
+        let geometry = new THREE.BoxGeometry(2, 2, 2);
+        let material = new THREE.MeshPhongMaterial({ color: 0x00ff00, wireframe: false });
+        let mesh = new THREE.Mesh(geometry, material);
+        scene.add(mesh);
+
+        camera.position.z = 5;
+
+        let isRotating = false;
+
+        // Render Döngüsü
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isRotating) {
+                mesh.rotation.x += 0.01;
+                mesh.rotation.y += 0.01;
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // 3. TARAYICI İÇİ SES TANIMA (Web Speech API)
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'tr-TR';
+            recognition.continuous = true;
+
+            recognition.onresult = (event) => {
+                const text = event.results[event.results.length - 1][0].transcript.toLowerCase().trim();
+                document.getElementById('status').innerText = "Son Komut: " + text;
+
+                // Komut İşleme
+                if (text.includes("döndür") || text.includes("dön")) isRotating = true;
+                if (text.includes("dur")) isRotating = false;
+                if (text.includes("büyü")) mesh.scale.multiplyScalar(1.2);
+                if (text.includes("küçül")) mesh.scale.multiplyScalar(0.8);
+                
+                // Renkler
+                if (text.includes("kırmızı")) mesh.material.color.setHex(0xff0000);
+                if (text.includes("mavi")) mesh.material.color.setHex(0x0000ff);
+                if (text.includes("sarı")) mesh.material.color.setHex(0xffff00);
+                if (text.includes("yeşil")) mesh.material.color.setHex(0x00ff00);
+
+                // Şekiller
+                if (text.includes("küre")) {
+                    scene.remove(mesh);
+                    mesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 32, 32), material);
+                    scene.add(mesh);
+                }
+                if (text.includes("küp")) {
+                    scene.remove(mesh);
+                    mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), material);
+                    scene.add(mesh);
+                }
+            };
+
+            recognition.start();
+        } else {
+            alert("Tarayıcınız ses tanımayı desteklemiyor. Chrome kullanın.");
+        }
+    </script>
+</body>
+</html>
